@@ -6,12 +6,16 @@ import javax.swing.event.*;
 import javax.swing.table.*;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.image.BufferedImage;
+import java.awt.print.*;
 import java.sql.SQLException;
+import java.text.SimpleDateFormat;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
@@ -40,6 +44,8 @@ public class Main extends JFrame {
     private static final Color DISABLED_BG   = new Color(241, 245, 249);
     private static final Color DISABLED_FG   = new Color(148, 163, 184);
     private static final Color ONTIME_FG     = new Color(22, 163, 74);
+    private static final Color SOFT_BG       = new Color(248, 250, 252);
+    private static final Color PRINT_ACCENT  = new Color(30, 64, 175);
 
     // ===== ២. Font ខ្មែរ =====
     private static final String KH_FONT = pickKhmerFont();
@@ -74,7 +80,7 @@ public class Main extends JFrame {
     private static final DateTimeFormatter TIME_FMT2 = DateTimeFormatter.ofPattern("HH:mm");
     private static final DateTimeFormatter DATE_FMT  = DateTimeFormatter.ofPattern("yyyy-MM-dd");
 
-    // ===== ៤. តួនាទី (លុប Admin ចេញ) =====
+    // ===== ៤. តួនាទី =====
     private static final String[] ROLES = {
             "HR", "Accountant", "Cashier", "Staff", "Security", "Cleaner"
     };
@@ -83,7 +89,6 @@ public class Main extends JFrame {
     private final PayrollService service       = new PayrollService();
     private final AttendanceDAO  attendanceDAO = new AttendanceDAO();
 
-    // ===== ៥.១. អ្នកប្រើប្រាស់ (Login) =====
     private String loggedUser = "";
     private boolean isAdmin   = false;
 
@@ -93,17 +98,6 @@ public class Main extends JFrame {
     private final JTextField salary = new JTextField();
     private final JTextField bonus  = new JTextField();
     private final JTextField search = new JTextField();
-
-    // Tab 1 Spinners
-    private final JSpinner checkInSpinner  = createTimeSpinner(8, 0);
-    private final JSpinner checkOutSpinner = createTimeSpinner(17, 0);
-
-    private final JLabel workHoursLbl = new JLabel("0.00 ម៉ោង");
-    private final JLabel lateLbl      = new JLabel("0 នាទី");
-    private final JLabel otLbl        = new JLabel("0.00 ម៉ោង");
-    private final JLabel underLbl     = new JLabel("0.00 ម៉ោង");
-    private final JLabel deductionLbl = new JLabel("$0.00");
-    private final JLabel attStatusLbl = new JLabel("— មិនទាន់បំពេញ —");
 
     // Tab 2 fields
     private final JComboBox<String> dailyEmpCombo  = new JComboBox<>();
@@ -151,7 +145,7 @@ public class Main extends JFrame {
 
     // Tab 1 table
     private final DefaultTableModel model = new DefaultTableModel(
-            new String[]{"ID", "Name", "Role", "Salary ($)", "Check-In", "Check-Out", "Net Pay"}, 0) {
+            new String[]{"ID", "Name", "Role", "Salary ($)", "Bonus ($)", "Net Pay"}, 0) {
         @Override public boolean isCellEditable(int r, int c) { return false; }
     };
     private final JTable table = new JTable(model);
@@ -177,11 +171,15 @@ public class Main extends JFrame {
         JSpinner spinner = new JSpinner(spModel);
         JSpinner.DateEditor editor = new JSpinner.DateEditor(spinner, "HH:mm");
         spinner.setEditor(editor);
-        spinner.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        editor.getTextField().setFont(new Font("Segoe UI", Font.BOLD, 13));
+        spinner.setFont(enFont(Font.BOLD, 13));
+        editor.getTextField().setFont(enFont(Font.BOLD, 13));
         editor.getTextField().setHorizontalAlignment(JTextField.CENTER);
         editor.getTextField().setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-        spinner.setBorder(BorderFactory.createLineBorder(PRIMARY, 2));
+        spinner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(2, 2, 2, 2)));
+        spinner.setPreferredSize(new Dimension(110, 32));
+        spinner.setMinimumSize(new Dimension(110, 32));
         return spinner;
     }
 
@@ -195,11 +193,15 @@ public class Main extends JFrame {
         JSpinner spinner = new JSpinner(spModel);
         JSpinner.DateEditor editor = new JSpinner.DateEditor(spinner, "yyyy-MM-dd");
         spinner.setEditor(editor);
-        spinner.setFont(new Font("Segoe UI", Font.BOLD, 13));
-        editor.getTextField().setFont(new Font("Segoe UI", Font.BOLD, 13));
+        spinner.setFont(enFont(Font.BOLD, 13));
+        editor.getTextField().setFont(enFont(Font.BOLD, 13));
         editor.getTextField().setHorizontalAlignment(JTextField.CENTER);
         editor.getTextField().setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-        spinner.setBorder(BorderFactory.createLineBorder(BORDER));
+        spinner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER),
+                BorderFactory.createEmptyBorder(2, 2, 2, 2)));
+        spinner.setPreferredSize(new Dimension(130, 32));
+        spinner.setMinimumSize(new Dimension(130, 32));
         return spinner;
     }
 
@@ -251,11 +253,11 @@ public class Main extends JFrame {
         setLocationRelativeTo(null);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
-        JPanel main = new JPanel(new BorderLayout(12, 12));
+        JPanel main = new JPanel(new BorderLayout(14, 14));
         main.setBackground(BG);
-        main.setBorder(new EmptyBorder(15, 15, 15, 15));
+        main.setBorder(new EmptyBorder(16, 16, 16, 16));
 
-        JPanel top = new JPanel(new BorderLayout(10, 10));
+        JPanel top = new JPanel(new BorderLayout(12, 12));
         top.setOpaque(false);
         top.add(header(), BorderLayout.NORTH);
         top.add(dashboard(), BorderLayout.CENTER);
@@ -263,6 +265,7 @@ public class Main extends JFrame {
 
         JTabbedPane tabs = new JTabbedPane();
         tabs.setFont(khFont(Font.BOLD, 13));
+        tabs.setBackground(BG);
         tabs.addTab("  ព័ត៌មានបុគ្គលិក & ប្រាក់ខែ  ", center());
         tabs.addTab("  ម៉ោងចេញចូលប្រចាំថ្ងៃ (Daily Attendance)  ", dailyAttendanceTab());
         tabs.addTab("  របាយការណ៍ថ្ងៃធ្វើការប្រចាំខែ (Monthly Report)  ", monthlyReportTab());
@@ -271,18 +274,8 @@ public class Main extends JFrame {
         add(main);
 
         type.addActionListener(e -> {
-            if (!loading) { updateFieldStates(); calculateAttendance(); }
+            if (!loading) updateFieldStates();
         });
-
-        KeyAdapter recalc = new KeyAdapter() {
-            @Override public void keyReleased(KeyEvent e) { calculateAttendance(); }
-        };
-        salary.addKeyListener(recalc);
-        bonus.addKeyListener(recalc);
-
-        ChangeListener spListener = e -> calculateAttendance();
-        checkInSpinner.addChangeListener(spListener);
-        checkOutSpinner.addChangeListener(spListener);
 
         KeyAdapter dailyRecalc = new KeyAdapter() {
             @Override public void keyReleased(KeyEvent e) { calculateDailyAttendance(); }
@@ -367,20 +360,20 @@ public class Main extends JFrame {
         logoutBtn.setBackground(DANGER);
         logoutBtn.setForeground(Color.WHITE);
         logoutBtn.setFocusPainted(false);
-        logoutBtn.setBorder(new EmptyBorder(6, 12, 6, 12));
+        logoutBtn.setBorder(new EmptyBorder(7, 14, 7, 14));
         logoutBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
         logoutBtn.setOpaque(true);
         logoutBtn.setBorderPainted(false);
         logoutBtn.addActionListener(e -> logout());
 
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         right.setOpaque(false);
         right.add(adminLbl);
         right.add(logoutBtn);
 
         JPanel h = new JPanel(new BorderLayout());
         h.setBackground(DARK);
-        h.setBorder(new EmptyBorder(12, 20, 12, 20));
+        h.setBorder(new EmptyBorder(14, 22, 14, 22));
         h.add(box,   BorderLayout.WEST);
         h.add(right, BorderLayout.EAST);
         return h;
@@ -404,7 +397,7 @@ public class Main extends JFrame {
     }
 
     private JPanel dashboard() {
-        JPanel d = new JPanel(new GridLayout(1, 3, 12, 0));
+        JPanel d = new JPanel(new GridLayout(1, 3, 14, 0));
         d.setOpaque(false);
         d.add(card("TOTAL EMPLOYEES", "ចំនួនបុគ្គលិកសរុប", totalEmployees, PRIMARY));
         d.add(card("TOTAL PAYROLL",   "ប្រាក់ខែសរុប",       totalPayroll,   SUCCESS));
@@ -413,17 +406,17 @@ public class Main extends JFrame {
     }
 
     private JPanel card(String title, String khmer, JLabel value, Color color) {
-        JPanel p = new JPanel(new BorderLayout(2, 2));
+        JPanel p = new JPanel(new BorderLayout(4, 4));
         p.setBackground(CARD_BG);
         p.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(0, 5, 0, 0, color),
-                new EmptyBorder(10, 16, 10, 16)));
+                BorderFactory.createMatteBorder(0, 6, 0, 0, color),
+                new EmptyBorder(12, 18, 12, 18)));
 
         JLabel l = new JLabel(title + "  (" + khmer + ")");
         l.setFont(khFont(Font.BOLD, 12));
-        l.setForeground(Color.GRAY);
+        l.setForeground(GRAY);
 
-        value.setFont(enFont(Font.BOLD, 22));
+        value.setFont(enFont(Font.BOLD, 24));
         value.setForeground(color);
 
         p.add(l, BorderLayout.NORTH);
@@ -431,23 +424,22 @@ public class Main extends JFrame {
         return p;
     }
 
-    // ===== TAB 1 =====
+    // ===== TAB 1: ព័ត៌មានបុគ្គលិក & ប្រាក់ខែ =====
     private JPanel center() {
-        JPanel c = new JPanel(new BorderLayout(8, 8));
+        JPanel c = new JPanel(new BorderLayout(10, 10));
         c.setOpaque(false);
 
-        JPanel forms = new JPanel(new GridLayout(1, 2, 12, 0));
-        forms.setOpaque(false);
-        forms.add(form());
-        forms.add(attendanceForm());
+        JPanel formWrap = new JPanel(new BorderLayout());
+        formWrap.setOpaque(false);
+        formWrap.add(form(), BorderLayout.CENTER);
 
-        JPanel bottom = new JPanel(new BorderLayout(8, 8));
+        JPanel bottom = new JPanel(new BorderLayout(10, 10));
         bottom.setOpaque(false);
         bottom.add(buttons(), BorderLayout.NORTH);
         bottom.add(tablePane(), BorderLayout.CENTER);
         bottom.add(statusBar(), BorderLayout.SOUTH);
 
-        c.add(forms, BorderLayout.NORTH);
+        c.add(formWrap, BorderLayout.NORTH);
         c.add(bottom, BorderLayout.CENTER);
         return c;
     }
@@ -461,10 +453,10 @@ public class Main extends JFrame {
                         " ព័ត៌មានបុគ្គលិក ",
                         TitledBorder.LEFT, TitledBorder.TOP,
                         khFont(Font.BOLD, 13), DARK),
-                new EmptyBorder(8, 14, 8, 14)));
+                new EmptyBorder(12, 18, 12, 18)));
 
         GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(6, 6, 6, 6);
+        gc.insets = new Insets(8, 8, 8, 8);
         gc.fill = GridBagConstraints.HORIZONTAL;
 
         addField(f, gc, 0, 0, "Employee ID",   id);
@@ -472,87 +464,7 @@ public class Main extends JFrame {
         addField(f, gc, 1, 0, "Role",          type);
         addField(f, gc, 1, 2, "Salary ($)",    salary);
         addField(f, gc, 2, 0, "Bonus ($)",     bonus);
-        return f;
-    }
 
-    private JPanel attendanceForm() {
-        JPanel f = new JPanel(new BorderLayout(6, 6));
-        f.setBackground(CARD_BG);
-        f.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder(
-                        BorderFactory.createLineBorder(BORDER),
-                        " ម៉ោងចេញចូលបុគ្គលិក (Attendance) ",
-                        TitledBorder.LEFT, TitledBorder.TOP,
-                        khFont(Font.BOLD, 13), PRIMARY),
-                new EmptyBorder(8, 12, 8, 12)));
-
-        JPanel top = new JPanel(new GridBagLayout());
-        top.setOpaque(false);
-        GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(3, 3, 3, 3);
-        gc.fill = GridBagConstraints.HORIZONTAL;
-
-        gc.gridx = 0; gc.gridy = 0; gc.weightx = 0;
-        top.add(lbl("ម៉ោងចូល៖"), gc);
-
-        gc.gridx = 1; gc.weightx = 1;
-        styleSpinner(checkInSpinner, 85, 32);
-        top.add(checkInSpinner, gc);
-
-        gc.gridx = 2; gc.weightx = 0;
-        top.add(lbl("ម៉ោងចេញ៖"), gc);
-
-        gc.gridx = 3; gc.weightx = 1;
-        styleSpinner(checkOutSpinner, 85, 32);
-        top.add(checkOutSpinner, gc);
-
-        gc.gridx = 4; gc.weightx = 0;
-        JButton quickBtn = new JButton("08:00 - 17:00");
-        quickBtn.setFont(enFont(Font.BOLD, 11));
-        quickBtn.setBackground(PRIMARY);
-        quickBtn.setForeground(Color.WHITE);
-        quickBtn.setFocusPainted(false);
-        quickBtn.setBorder(new EmptyBorder(6, 10, 6, 10));
-        quickBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        quickBtn.setOpaque(true);
-        quickBtn.setBorderPainted(false);
-        quickBtn.addActionListener(e -> {
-            setSpinnerTime(checkInSpinner, "08:00");
-            setSpinnerTime(checkOutSpinner, "17:00");
-            calculateAttendance();
-        });
-        top.add(quickBtn, gc);
-
-        JPanel result = new JPanel(new GridLayout(1, 5, 6, 0));
-        result.setOpaque(false);
-        result.setBorder(new EmptyBorder(6, 0, 6, 0));
-        result.add(resultBox("ម៉ោងធ្វើការ", workHoursLbl, SUCCESS));
-        result.add(resultBox("ម៉ោងយឺត",    lateLbl,      WARNING));
-        result.add(resultBox("ម៉ោងលើស",    otLbl,        PURPLE));
-        result.add(resultBox("ម៉ោងខ្វះ",    underLbl,     WARNING));
-        result.add(resultBox("ប្រាក់កាត់",  deductionLbl, DANGER));
-
-        JPanel bottom = new JPanel(new BorderLayout(4, 4));
-        bottom.setOpaque(false);
-        attStatusLbl.setFont(khFont(Font.BOLD, 12));
-        attStatusLbl.setForeground(MUTED);
-        attStatusLbl.setHorizontalAlignment(SwingConstants.CENTER);
-        attStatusLbl.setBorder(new EmptyBorder(4, 0, 4, 0));
-
-        JLabel note = new JLabel("<html><center><i>ម៉ោងស្តង់ដារ៖ 08:00 - 17:00 "
-                + "| យឺតកាត់ " + (int)(LATE_RATE * 100) + "% "
-                + "| ខ្វះកាត់ " + (int)(UNDERTIME_RATE * 100) + "% "
-                + "| លើសបន្ថែម " + (int)(OVERTIME_RATE * 100) + "%</i></center></html>");
-        note.setFont(khFont(Font.PLAIN, 11));
-        note.setForeground(MUTED);
-        note.setHorizontalAlignment(SwingConstants.CENTER);
-
-        bottom.add(attStatusLbl, BorderLayout.NORTH);
-        bottom.add(note, BorderLayout.SOUTH);
-
-        f.add(top, BorderLayout.NORTH);
-        f.add(result, BorderLayout.CENTER);
-        f.add(bottom, BorderLayout.SOUTH);
         return f;
     }
 
@@ -563,16 +475,12 @@ public class Main extends JFrame {
         return l;
     }
 
-    private void styleSpinner(JSpinner sp, int w, int h) {
-        sp.setPreferredSize(new Dimension(w, h));
-    }
-
     private JPanel resultBox(String title, JLabel value, Color color) {
         JPanel p = new JPanel(new BorderLayout(2, 2));
-        p.setBackground(new Color(248, 250, 252));
+        p.setBackground(SOFT_BG);
         p.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(6, 6, 6, 6)));
+                new EmptyBorder(8, 8, 8, 8)));
 
         JLabel t = new JLabel(title, SwingConstants.CENTER);
         t.setFont(khFont(Font.PLAIN, 11));
@@ -600,11 +508,11 @@ public class Main extends JFrame {
 
         gc.gridx = col + 1;
         gc.weightx = 1;
-        field.setPreferredSize(new Dimension(150, 30));
+        field.setPreferredSize(new Dimension(180, 34));
         if (field instanceof JTextField) {
             field.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(BORDER),
-                    new EmptyBorder(4, 8, 4, 8)));
+                    new EmptyBorder(5, 10, 5, 10)));
             field.setFont(khFont(Font.PLAIN, 13));
         } else if (field instanceof JComboBox) {
             field.setFont(enFont(Font.PLAIN, 13));
@@ -625,6 +533,7 @@ public class Main extends JFrame {
         JButton updateBtn = btn("UPDATE", SUCCESS, SUCCESS_HOVER);
         JButton clearBtn  = btn("CLEAR",  GRAY,    GRAY.darker());
         JButton delBtn    = btn("DELETE", DANGER,  DANGER_HOVER);
+        JButton printBtn  = btn("PRINT",  PRINT_ACCENT, PRINT_ACCENT.darker());
 
         addBtn.setEnabled(isAdmin);
         updateBtn.setEnabled(isAdmin);
@@ -634,12 +543,14 @@ public class Main extends JFrame {
         updateBtn.addActionListener(e -> { if (isAdmin) updateEmployee(); });
         clearBtn.addActionListener(e -> clearForm());
         delBtn.addActionListener(e -> { if (isAdmin) deleteEmployee(); });
+        printBtn.addActionListener(e -> printTable(
+                table, "បញ្ជីបុគ្គលិក និងប្រាក់ខែ", "Employee Payroll List"));
 
-        search.setPreferredSize(new Dimension(190, 32));
+        search.setPreferredSize(new Dimension(200, 34));
         search.setFont(khFont(Font.PLAIN, 13));
         search.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(4, 8, 4, 8)));
+                new EmptyBorder(5, 10, 5, 10)));
         search.addKeyListener(new KeyAdapter() {
             @Override public void keyReleased(KeyEvent e) { refresh(); }
         });
@@ -655,12 +566,13 @@ public class Main extends JFrame {
         right.add(updateBtn);
         right.add(clearBtn);
         right.add(delBtn);
+        right.add(printBtn);
 
         JPanel p = new JPanel(new BorderLayout(8, 8));
         p.setBackground(CARD_BG);
         p.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 1, 1, 1, new Color(226, 232, 240)),
-                new EmptyBorder(8, 12, 8, 12)));
+                new EmptyBorder(10, 14, 10, 14)));
         p.add(left,  BorderLayout.WEST);
         p.add(right, BorderLayout.EAST);
         return p;
@@ -672,7 +584,7 @@ public class Main extends JFrame {
         b.setForeground(Color.WHITE);
         b.setFont(enFont(Font.BOLD, 12));
         b.setFocusPainted(false);
-        b.setBorder(new EmptyBorder(8, 18, 8, 18));
+        b.setBorder(new EmptyBorder(9, 20, 9, 20));
         b.setCursor(new Cursor(Cursor.HAND_CURSOR));
         b.setOpaque(true);
         b.setBorderPainted(false);
@@ -685,16 +597,17 @@ public class Main extends JFrame {
     }
 
     private JScrollPane tablePane() {
-        setupTable(table, 42);
+        setupTable(table, 44);
         DefaultTableCellRenderer center = new DefaultTableCellRenderer();
         center.setHorizontalAlignment(JLabel.CENTER);
-        for (int col : new int[]{0, 2, 4, 5}) {
+        for (int col : new int[]{0, 2}) {
             table.getColumnModel().getColumn(col).setCellRenderer(center);
         }
         DefaultTableCellRenderer right = new DefaultTableCellRenderer();
         right.setHorizontalAlignment(JLabel.RIGHT);
         table.getColumnModel().getColumn(3).setCellRenderer(right);
-        table.getColumnModel().getColumn(6).setCellRenderer(right);
+        table.getColumnModel().getColumn(4).setCellRenderer(right);
+        table.getColumnModel().getColumn(5).setCellRenderer(right);
 
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -740,7 +653,7 @@ public class Main extends JFrame {
         p.setBackground(CARD_BG);
         p.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(6, 12, 6, 12)));
+                new EmptyBorder(8, 14, 8, 14)));
         status.setFont(khFont(Font.PLAIN, 13));
         status.setForeground(GRAY);
 
@@ -757,9 +670,9 @@ public class Main extends JFrame {
     // ===== TAB 2: Daily Attendance =====
     // ======================================================
     private JPanel dailyAttendanceTab() {
-        JPanel root = new JPanel(new BorderLayout(6, 6));
+        JPanel root = new JPanel(new BorderLayout(8, 8));
         root.setBackground(BG);
-        root.setBorder(new EmptyBorder(6, 6, 6, 6));
+        root.setBorder(new EmptyBorder(8, 8, 8, 8));
 
         JPanel form = new JPanel(new GridBagLayout());
         form.setBackground(CARD_BG);
@@ -769,33 +682,35 @@ public class Main extends JFrame {
                         " បញ្ចូលម៉ោងចេញចូល និងគណនាតាមតួនាទីបុគ្គលិក ",
                         TitledBorder.LEFT, TitledBorder.TOP,
                         khFont(Font.BOLD, 13), PRIMARY),
-                new EmptyBorder(6, 12, 6, 12)));
+                new EmptyBorder(8, 14, 8, 14)));
 
         GridBagConstraints gc = new GridBagConstraints();
-        gc.insets = new Insets(4, 6, 4, 6);
+        gc.insets = new Insets(5, 6, 5, 6);
         gc.fill = GridBagConstraints.HORIZONTAL;
 
-        gc.gridx = 0; gc.gridy = 0; gc.weightx = 0;
+        gc.gridy = 0;
+        gc.gridx = 0; gc.weightx = 0;
         form.add(lbl("បុគ្គលិក៖"), gc);
         gc.gridx = 1; gc.weightx = 1;
-        dailyEmpCombo.setPreferredSize(new Dimension(180, 30));
+        dailyEmpCombo.setPreferredSize(new Dimension(180, 32));
         dailyEmpCombo.setFont(enFont(Font.PLAIN, 13));
         form.add(dailyEmpCombo, gc);
 
         gc.gridx = 2; gc.weightx = 0;
         form.add(lbl("តួនាទី៖"), gc);
         gc.gridx = 3; gc.weightx = 1;
-        dailyTypeCombo.setPreferredSize(new Dimension(130, 30));
+        dailyTypeCombo.setPreferredSize(new Dimension(130, 32));
         dailyTypeCombo.setFont(enFont(Font.PLAIN, 13));
         form.add(dailyTypeCombo, gc);
 
         gc.gridx = 4; gc.weightx = 0;
         form.add(lbl("កាលបរិច្ឆេទ៖"), gc);
-        gc.gridx = 5; gc.weightx = 1;
+        gc.gridx = 5; gc.weightx = 0;
         styleSpinner(dailyDateSpinner, 130, 32);
         form.add(dailyDateSpinner, gc);
 
-        gc.gridx = 0; gc.gridy = 1; gc.weightx = 0;
+        gc.gridy = 1;
+        gc.gridx = 0; gc.weightx = 0;
         form.add(lbl("ប្រាក់ខែ ($)៖"), gc);
         gc.gridx = 1; gc.weightx = 1;
         styleInputField(dailySalary);
@@ -809,23 +724,24 @@ public class Main extends JFrame {
 
         gc.gridx = 4; gc.weightx = 0;
         form.add(lbl("ម៉ោងចូល៖"), gc);
-        gc.gridx = 5; gc.weightx = 1;
+        gc.gridx = 5; gc.weightx = 0;
         styleSpinner(dailyInSpinner, 110, 32);
         form.add(dailyInSpinner, gc);
 
-        gc.gridx = 0; gc.gridy = 2; gc.weightx = 0;
+        gc.gridy = 2;
+        gc.gridx = 0; gc.weightx = 0;
         form.add(lbl("ម៉ោងចេញ៖"), gc);
         gc.gridx = 1; gc.weightx = 1;
         styleSpinner(dailyOutSpinner, 110, 32);
         form.add(dailyOutSpinner, gc);
 
-        gc.gridx = 2; gc.gridy = 2; gc.weightx = 0;
+        gc.gridx = 2; gc.weightx = 0;
         JButton quickBtn = new JButton("08:00 - 17:00");
         quickBtn.setFont(enFont(Font.BOLD, 11));
         quickBtn.setBackground(PRIMARY);
         quickBtn.setForeground(Color.WHITE);
         quickBtn.setFocusPainted(false);
-        quickBtn.setBorder(new EmptyBorder(5, 10, 5, 10));
+        quickBtn.setBorder(new EmptyBorder(6, 12, 6, 12));
         quickBtn.setCursor(new Cursor(Cursor.HAND_CURSOR));
         quickBtn.setOpaque(true);
         quickBtn.setBorderPainted(false);
@@ -836,9 +752,9 @@ public class Main extends JFrame {
         });
         form.add(quickBtn, gc);
 
-        JPanel result = new JPanel(new GridLayout(1, 6, 6, 0));
+        JPanel result = new JPanel(new GridLayout(1, 6, 8, 0));
         result.setOpaque(false);
-        result.setBorder(new EmptyBorder(6, 0, 4, 0));
+        result.setBorder(new EmptyBorder(8, 0, 4, 0));
         result.add(resultBox("ម៉ោងធ្វើការ", dailyHoursLbl,  SUCCESS));
         result.add(resultBox("ម៉ោងយឺត",    dailyLateLbl,   WARNING));
         result.add(resultBox("ម៉ោងលើស",    dailyOtLbl,     PURPLE));
@@ -850,7 +766,7 @@ public class Main extends JFrame {
         dailyStatusLbl.setForeground(MUTED);
         dailyStatusLbl.setHorizontalAlignment(SwingConstants.CENTER);
 
-        JPanel topBox = new JPanel(new BorderLayout(4, 4));
+        JPanel topBox = new JPanel(new BorderLayout(6, 6));
         topBox.setOpaque(false);
         topBox.add(form, BorderLayout.NORTH);
         topBox.add(result, BorderLayout.CENTER);
@@ -859,6 +775,7 @@ public class Main extends JFrame {
         JButton saveBtn  = btn("SAVE ATTENDANCE",   SUCCESS, SUCCESS_HOVER);
         JButton delBtn   = btn("DELETE ATTENDANCE", DANGER,  DANGER_HOVER);
         JButton clearBtn = btn("CLEAR",             GRAY,    GRAY.darker());
+        JButton printBtn = btn("PRINT",             PRINT_ACCENT, PRINT_ACCENT.darker());
 
         saveBtn.setEnabled(isAdmin);
         delBtn.setEnabled(isAdmin);
@@ -866,12 +783,15 @@ public class Main extends JFrame {
         saveBtn.addActionListener(e -> { if (isAdmin) saveDailyAttendance(); });
         delBtn.addActionListener(e -> { if (isAdmin) deleteDailyAttendance(); });
         clearBtn.addActionListener(e -> clearDailyForm());
+        printBtn.addActionListener(e -> printTable(
+                dailyTable, "របាយការណ៍ម៉ោងចេញចូលប្រចាំថ្ងៃ", "Daily Attendance Report"));
 
         JPanel btnBar = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
         btnBar.setOpaque(false);
         btnBar.add(saveBtn);
         btnBar.add(delBtn);
         btnBar.add(clearBtn);
+        btnBar.add(printBtn);
 
         setupTable(dailyTable, 44);
         DefaultTableCellRenderer center = new DefaultTableCellRenderer();
@@ -915,7 +835,7 @@ public class Main extends JFrame {
         scroll.setBorder(BorderFactory.createLineBorder(BORDER));
         scroll.getViewport().setBackground(Color.WHITE);
 
-        JPanel bottom = new JPanel(new BorderLayout(4, 4));
+        JPanel bottom = new JPanel(new BorderLayout(6, 6));
         bottom.setOpaque(false);
         bottom.add(btnBar, BorderLayout.NORTH);
         bottom.add(scroll, BorderLayout.CENTER);
@@ -925,12 +845,17 @@ public class Main extends JFrame {
         return root;
     }
 
+    private void styleSpinner(JSpinner sp, int w, int h) {
+        sp.setPreferredSize(new Dimension(w, h));
+        sp.setMinimumSize(new Dimension(w, h));
+    }
+
     private void styleInputField(JTextField field) {
-        field.setPreferredSize(new Dimension(110, 30));
+        field.setPreferredSize(new Dimension(110, 32));
         field.setFont(khFont(Font.PLAIN, 13));
         field.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(4, 8, 4, 8)));
+                new EmptyBorder(5, 10, 5, 10)));
     }
 
     // ===== Daily Logic =====
@@ -1146,23 +1071,23 @@ public class Main extends JFrame {
     // ===== TAB 3: Monthly Report =====
     // ======================================================
     private JPanel monthlyReportTab() {
-        JPanel root = new JPanel(new BorderLayout(6, 6));
+        JPanel root = new JPanel(new BorderLayout(8, 8));
         root.setBackground(BG);
-        root.setBorder(new EmptyBorder(6, 6, 6, 6));
+        root.setBorder(new EmptyBorder(8, 8, 8, 8));
 
-        JPanel filter = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 6));
+        JPanel filter = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 8));
         filter.setBackground(CARD_BG);
         filter.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(4, 10, 4, 10)));
+                new EmptyBorder(6, 14, 6, 14)));
 
         filter.add(lbl("ខែ៖"));
-        monthCombo.setPreferredSize(new Dimension(60, 30));
+        monthCombo.setPreferredSize(new Dimension(64, 32));
         monthCombo.setFont(enFont(Font.BOLD, 13));
         filter.add(monthCombo);
 
         filter.add(lbl("ឆ្នាំ៖"));
-        yearSpinner.setPreferredSize(new Dimension(85, 30));
+        yearSpinner.setPreferredSize(new Dimension(90, 32));
         yearSpinner.setFont(enFont(Font.BOLD, 13));
         filter.add(yearSpinner);
 
@@ -1171,15 +1096,20 @@ public class Main extends JFrame {
         filter.add(refreshBtn);
 
         filter.add(lbl("ស្វែងរក៖"));
-        monthlySearch.setPreferredSize(new Dimension(170, 30));
+        monthlySearch.setPreferredSize(new Dimension(180, 32));
         monthlySearch.setFont(khFont(Font.PLAIN, 13));
         monthlySearch.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(BORDER),
-                new EmptyBorder(4, 8, 4, 8)));
+                new EmptyBorder(5, 10, 5, 10)));
         monthlySearch.addKeyListener(new KeyAdapter() {
             @Override public void keyReleased(KeyEvent e) { refreshMonthlyReport(); }
         });
         filter.add(monthlySearch);
+
+        JButton printBtn = btn("PRINT", PRINT_ACCENT, PRINT_ACCENT.darker());
+        printBtn.addActionListener(e -> printTable(
+                monthlyTable, "របាយការណ៍ថ្ងៃធ្វើការប្រចាំខែ", "Monthly Work Report"));
+        filter.add(printBtn);
 
         monthlySummaryLbl.setFont(khFont(Font.BOLD, 13));
         monthlySummaryLbl.setForeground(GRAY);
@@ -1276,6 +1206,478 @@ public class Main extends JFrame {
                 + "  |  ខែ " + String.format(Locale.US, "%02d/%04d", month, year));
     }
 
+    // ======================================================
+    // ===== PRINT (Beautiful A4 Report + Khmer OK) =====
+    // ======================================================
+    private void printTable(JTable table, String title, String subTitle) {
+        if (table.getRowCount() == 0) {
+            warn("គ្មានទិន្នន័យសម្រាប់ព្រីនទេ");
+            return;
+        }
+
+        // ១. បង្កើតរូបភាពពេញលេញមួយសន្លឹក (A4 300 DPI)
+        BufferedImage fullImg = buildPrintImage(table, title, subTitle);
+
+        // ២. កាត់ជាទំព័រៗ (បើវែងជាង A4)
+        List<BufferedImage> pages = sliceIntoPages(fullImg);
+
+        // ៣. រៀបចំ PrinterJob
+        PrinterJob job = PrinterJob.getPrinterJob();
+        job.setJobName(title);
+
+        PageFormat pf = job.defaultPage();
+        pf.setOrientation(PageFormat.PORTRAIT);
+        Paper paper = pf.getPaper();
+        // A4 in points (1 point = 1/72 inch)
+        paper.setSize(595, 842);
+        paper.setImageableArea(28, 28, 539, 786);
+        pf.setPaper(paper);
+
+        job.setPrintable((graphics, pageFormat, pageIndex) -> {
+            if (pageIndex >= pages.size()) return Printable.NO_SUCH_PAGE;
+
+            Graphics2D g2 = (Graphics2D) graphics;
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+
+            BufferedImage pageImg = pages.get(pageIndex);
+            double pw = pageFormat.getImageableWidth();
+            double ph = pageFormat.getImageableHeight();
+
+            double scale = Math.min(pw / pageImg.getWidth(),
+                                    ph / pageImg.getHeight());
+
+            double drawW = pageImg.getWidth() * scale;
+            double drawH = pageImg.getHeight() * scale;
+            double offX = pageFormat.getImageableX() + (pw - drawW) / 2;
+            double offY = pageFormat.getImageableY() + (ph - drawH) / 2;
+
+            g2.translate(offX, offY);
+            g2.scale(scale, scale);
+            g2.drawImage(pageImg, 0, 0, null);
+
+            return Printable.PAGE_EXISTS;
+        }, pf);
+
+        // ៤. បង្ហាញ Dialog
+        if (job.printDialog()) {
+            try {
+                job.print();
+                info("បញ្ជូនទៅ Printer បានជោគជ័យ ✓\n"
+                   + "ចំនួនទំព័រ៖ " + pages.size());
+            } catch (PrinterException ex) {
+                err("មិនអាចព្រីនបាន: " + ex.getMessage());
+            }
+        }
+    }
+
+    // ===== បង្កើតរូបភាពព្រីនពេញលេញ (មាន Header + Table + Summary + Signature) =====
+    private BufferedImage buildPrintImage(JTable table, String title, String subTitle) {
+        int cols = table.getColumnCount();
+        int rows = table.getRowCount();
+
+        // ខ្នាតរូបភាព
+        int imgW = 1800;               // 1800 px ~ A4 landscape @ 210 DPI
+        int pad = 60;
+        int contentW = imgW - pad * 2;
+
+        // គណនាទទឹងជួរឈរតាមសមាមាត្រ
+        double[] colRatios = new double[cols];
+        double totalRatio = 0;
+        for (int c = 0; c < cols; c++) {
+            int w = table.getColumnModel().getColumn(c).getPreferredWidth();
+            if (w <= 0) w = 100;
+            colRatios[c] = w;
+            totalRatio += w;
+        }
+        int[] colW = new int[cols];
+        int accW = 0;
+        for (int c = 0; c < cols; c++) {
+            colW[c] = (int) Math.round(contentW * (colRatios[c] / totalRatio));
+            if (c == cols - 1) colW[c] = contentW - accW; // កែសម្រួលចុងក្រោយ
+            accW += colW[c];
+        }
+
+        // កម្ពស់ផ្នែកនីមួយៗ
+        int headerH = 150;             // ក្បាលរបាយការណ៍
+        int titleH  = 50;              // ចំណងជើងតារាង
+        int thH     = 56;              // Table header
+        int rowH    = 46;              // ជួរទិន្នន័យ
+        int summaryH = 130;            // ប្រអប់សរុប
+        int signH   = 130;             // ហត្ថលេខា
+        int footerH = 40;              // កន្ទុយក្រដាស
+
+        int imgH = pad
+                + headerH + 20
+                + titleH
+                + thH + rows * rowH + 6
+                + summaryH + 20
+                + signH + 20
+                + footerH
+                + pad;
+
+        BufferedImage img = new BufferedImage(imgW, imgH, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING,
+                RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS,
+                RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+
+        // ផ្ទៃខាងក្រោយ
+        g.setColor(Color.WHITE);
+        g.fillRect(0, 0, imgW, imgH);
+
+        int y = pad;
+
+        // ========== ១. ក្បាលរបាយការណ៍ (HEADER) ==========
+        // Banner ពណ៌ខៀវ
+        GradientPaint gp = new GradientPaint(
+                0, y, new Color(30, 64, 175),
+                imgW, y, new Color(37, 99, 235));
+        g.setPaint(gp);
+        g.fillRect(pad, y, contentW, headerH);
+
+        // Logo Box (ខាងឆ្វេង)
+        g.setColor(new Color(255, 255, 255, 60));
+        g.fillRoundRect(pad + 24, y + 28, 96, 96, 16, 16);
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(EN_FONT, Font.BOLD, 36));
+        String logoText = "PMS";
+        FontMetrics fmLogo = g.getFontMetrics();
+        int lx = pad + 24 + (96 - fmLogo.stringWidth(logoText)) / 2;
+        int ly = y + 28 + (96 + fmLogo.getAscent()) / 2 - 6;
+        g.drawString(logoText, lx, ly);
+
+        // ចំណងជើងប្រព័ន្ធ
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(EN_FONT, Font.BOLD, 28));
+        g.drawString("PAYROLL MANAGEMENT SYSTEM", pad + 140, y + 58);
+
+        g.setFont(new Font(KH_FONT, Font.PLAIN, 18));
+        g.setColor(new Color(219, 234, 254));
+        g.drawString("ប្រព័ន្ធគ្រប់គ្រងប្រាក់ខែ និងម៉ោងចេញចូលបុគ្គលិក", pad + 140, y + 90);
+
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 14));
+        g.setColor(new Color(191, 219, 254));
+        g.drawString("Payroll & Attendance Management", pad + 140, y + 114);
+
+        // ខាងស្តាំ: កាលបរិច្ឆេទ + អ្នកព្រីន
+        String dateStr = new SimpleDateFormat("dd/MM/yyyy HH:mm:ss").format(new Date());
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(EN_FONT, Font.BOLD, 14));
+        String r1 = "Print Date:";
+        g.drawString(r1, imgW - pad - 260, y + 46);
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 14));
+        g.setColor(new Color(219, 234, 254));
+        g.drawString(dateStr, imgW - pad - 260, y + 68);
+
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(EN_FONT, Font.BOLD, 14));
+        g.drawString("Printed By:", imgW - pad - 260, y + 100);
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 14));
+        g.setColor(new Color(219, 234, 254));
+        g.drawString(loggedUser + " (Admin)", imgW - pad - 260, y + 122);
+
+        y += headerH + 20;
+
+        // ========== ២. ចំណងជើងរបាយការណ៍ ==========
+        g.setColor(new Color(15, 23, 42));
+        g.setFont(new Font(KH_FONT, Font.BOLD, 24));
+        FontMetrics fmT = g.getFontMetrics();
+        int titleX = (imgW - fmT.stringWidth(title)) / 2;
+        g.drawString(title, titleX, y + 30);
+
+        g.setColor(new Color(100, 116, 139));
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 15));
+        FontMetrics fmST = g.getFontMetrics();
+        int subX = (imgW - fmST.stringWidth(subTitle)) / 2;
+        g.drawString(subTitle, subX, y + 50);
+
+        y += titleH + 6;
+
+        // ========== ៣. តារាង (TABLE) ==========
+        // Table header
+        g.setColor(new Color(15, 23, 42));
+        g.fillRoundRect(pad, y, contentW, thH, 10, 10);
+        g.fillRect(pad, y + thH - 10, contentW, 10); // ជ្រុងខាងក្រោមត្រង់
+
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(EN_FONT, Font.BOLD, 15));
+
+        int x = pad;
+        for (int c = 0; c < cols; c++) {
+            String cn = table.getColumnName(c);
+            FontMetrics fm = g.getFontMetrics();
+            while (fm.stringWidth(cn) > colW[c] - 20 && cn.length() > 1) {
+                cn = cn.substring(0, cn.length() - 1);
+            }
+            int tx = x + (colW[c] - fm.stringWidth(cn)) / 2;
+            int ty = y + (thH + fm.getAscent()) / 2 - 3;
+            g.drawString(cn, tx, ty);
+            x += colW[c];
+        }
+
+        y += thH;
+
+        // ជួរទិន្នន័យ
+        for (int r = 0; r < rows; r++) {
+            int modelRow = table.convertRowIndexToModel(r);
+
+            // Zebra stripe
+            if (r % 2 == 0) g.setColor(new Color(248, 250, 252));
+            else g.setColor(Color.WHITE);
+            g.fillRect(pad, y, contentW, rowH);
+
+            // បន្ទាត់ខណ្ឌខាងក្រោម
+            g.setColor(new Color(226, 232, 240));
+            g.drawLine(pad, y + rowH, pad + contentW, y + rowH);
+
+            x = pad;
+            for (int c = 0; c < cols; c++) {
+                Object val = table.getModel().getValueAt(modelRow, c);
+                String text = (val == null) ? "" : val.toString();
+
+                // កំណត់ alignment តាមប្រភេទទិន្នន័យ
+                boolean isNumber = text.matches(".*[0-9].*")
+                        && (text.startsWith("$") || text.matches("^[0-9.]+$"));
+                boolean isCenter = (c == 0) || (c == 2) || (c == 3)
+                        || text.matches("^\\d{4}-\\d{2}-\\d{2}$")
+                        || text.matches("^\\d{2}:\\d{2}$");
+
+                g.setColor(new Color(15, 23, 42));
+                g.setFont(new Font(KH_FONT, Font.PLAIN, 14));
+
+                FontMetrics fm = g.getFontMetrics();
+                String txt = text;
+                while (fm.stringWidth(txt) > colW[c] - 16 && txt.length() > 1) {
+                    txt = txt.substring(0, txt.length() - 1);
+                }
+                int tx;
+                if (isCenter) {
+                    tx = x + (colW[c] - fm.stringWidth(txt)) / 2;
+                } else if (isNumber) {
+                    tx = x + colW[c] - fm.stringWidth(txt) - 10;
+                } else {
+                    tx = x + 10;
+                }
+                int ty = y + (rowH + fm.getAscent()) / 2 - 4;
+                g.drawString(txt, tx, ty);
+
+                x += colW[c];
+            }
+            y += rowH;
+        }
+
+        // បន្ទាត់ខណ្ឌបិទតារាង
+        g.setColor(new Color(15, 23, 42));
+        g.setStroke(new BasicStroke(2f));
+        g.drawRect(pad, y - rows * rowH - thH, contentW, rows * rowH + thH);
+
+        y += 20;
+
+        // ========== ៤. ប្រអប់សរុប (SUMMARY) ==========
+        g.setColor(new Color(239, 246, 255));
+        g.fillRoundRect(pad, y, contentW, summaryH - 20, 14, 14);
+        g.setColor(new Color(37, 99, 235));
+        g.setStroke(new BasicStroke(1.5f));
+        g.drawRoundRect(pad, y, contentW, summaryH - 20, 14, 14);
+
+        // ចំណងជើងសរុប
+        g.setColor(new Color(30, 64, 175));
+        g.setFont(new Font(KH_FONT, Font.BOLD, 16));
+        g.drawString("សរុបរួម / Summary", pad + 24, y + 30);
+
+        // ៣ ប្រអប់តូចៗ
+        int boxW = (contentW - 24 * 2 - 20 * 2) / 3;
+        int boxH = 60;
+        int boxY = y + 44;
+
+        // ប្រអប់ ១: ចំនួនជួរ
+        drawSummaryBox(g, pad + 24, boxY, boxW, boxH,
+                "ចំនួនកំណត់ត្រា", "Total Records",
+                String.valueOf(rows), new Color(37, 99, 235));
+
+        // ប្រអប់ ២: ប្រាក់សរុប (ស្វែងរក Net Pay column)
+        int netCol = findColumnIndex(table, "Net Pay");
+        double totalNet = 0;
+        if (netCol >= 0) {
+            for (int r = 0; r < rows; r++) {
+                try {
+                    String v = String.valueOf(
+                            table.getModel().getValueAt(
+                                    table.convertRowIndexToModel(r), netCol));
+                    v = v.replace("$", "").replace(",", "").trim();
+                    totalNet += Double.parseDouble(v);
+                } catch (Exception ignored) {}
+            }
+        }
+        drawSummaryBox(g, pad + 24 + boxW + 20, boxY, boxW, boxH,
+                "ប្រាក់សុទ្ធសរុប", "Total Net Pay",
+                String.format(Locale.US, "$%,.2f", totalNet),
+                new Color(22, 163, 74));
+
+        // ប្រអប់ ៣: ប្រាក់កាត់សរុប
+        int dedCol = findColumnIndex(table, "Deduction");
+        double totalDed = 0;
+        if (dedCol >= 0) {
+            for (int r = 0; r < rows; r++) {
+                try {
+                    String v = String.valueOf(
+                            table.getModel().getValueAt(
+                                    table.convertRowIndexToModel(r), dedCol));
+                    v = v.replace("$", "").replace(",", "").trim();
+                    totalDed += Double.parseDouble(v);
+                } catch (Exception ignored) {}
+            }
+        }
+        drawSummaryBox(g, pad + 24 + (boxW + 20) * 2, boxY, boxW, boxH,
+                "ប្រាក់កាត់សរុប", "Total Deduction",
+                String.format(Locale.US, "$%,.2f", totalDed),
+                new Color(220, 38, 38));
+
+        y += summaryH + 20;
+
+        // ========== ៥. ហត្ថលេខា (SIGNATURES) ==========
+        int sigBoxW = (contentW - 40 * 2) / 3;
+        drawSignatureBox(g, pad, y, sigBoxW,
+                "អ្នកធ្វើរបាយការណ៍", "Prepared by", loggedUser);
+        drawSignatureBox(g, pad + sigBoxW + 40, y, sigBoxW,
+                "អ្នកពិនិត្យ", "Reviewed by", "");
+        drawSignatureBox(g, pad + (sigBoxW + 40) * 2, y, sigBoxW,
+                "នាយក / អ្នកអនុម័ត", "Approved by", "");
+
+        y += signH + 20;
+
+        // ========== ៦. FOOTER ==========
+        g.setColor(new Color(203, 213, 225));
+        g.setStroke(new BasicStroke(1f));
+        g.drawLine(pad, y, pad + contentW, y);
+
+        g.setColor(new Color(100, 116, 139));
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 12));
+        g.drawString("ប្រព័ន្ធគ្រប់គ្រងប្រាក់ខែ - Payroll Management System",
+                pad, y + 24);
+
+        String footerRight = "Page 1 of 1";
+        FontMetrics fmF = g.getFontMetrics();
+        g.drawString(footerRight,
+                imgW - pad - fmF.stringWidth(footerRight), y + 24);
+
+        g.dispose();
+        return img;
+    }
+
+    private void drawSummaryBox(Graphics2D g, int x, int y, int w, int h,
+                                String khLabel, String enLabel,
+                                String value, Color color) {
+        // ប្រអប់
+        g.setColor(Color.WHITE);
+        g.fillRoundRect(x, y, w, h, 10, 10);
+        g.setColor(new Color(203, 213, 225));
+        g.setStroke(new BasicStroke(1f));
+        g.drawRoundRect(x, y, w, h, 10, 10);
+
+        // បន្ទាត់ពណ៌ខាងឆ្វេង
+        g.setColor(color);
+        g.fillRoundRect(x, y, 8, h, 8, 8);
+        g.fillRect(x + 4, y, 8, h);
+
+        // ស្លាក
+        g.setColor(new Color(100, 116, 139));
+        g.setFont(new Font(KH_FONT, Font.PLAIN, 12));
+        g.drawString(khLabel + " / " + enLabel, x + 20, y + 20);
+
+        // តម្លៃ
+        g.setColor(color);
+        g.setFont(new Font(EN_FONT, Font.BOLD, 22));
+        g.drawString(value, x + 20, y + 48);
+    }
+
+    private void drawSignatureBox(Graphics2D g, int x, int y, int w,
+                                  String khLabel, String enLabel, String name) {
+        g.setColor(new Color(15, 23, 42));
+        g.setFont(new Font(KH_FONT, Font.BOLD, 14));
+        g.drawString(khLabel, x, y + 20);
+
+        g.setColor(new Color(100, 116, 139));
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 12));
+        g.drawString(enLabel, x, y + 40);
+
+        // បន្ទាត់ហត្ថលេខា
+        g.setColor(new Color(15, 23, 42));
+        g.setStroke(new BasicStroke(1.2f));
+        g.drawLine(x, y + 100, x + w - 30, y + 100);
+
+        g.setColor(new Color(100, 116, 139));
+        g.setFont(new Font(EN_FONT, Font.PLAIN, 11));
+        g.drawString("ឈ្មោះ / Name", x, y + 118);
+
+        if (name != null && !name.isEmpty()) {
+            g.setColor(new Color(37, 99, 235));
+            g.setFont(new Font(EN_FONT, Font.BOLD, 12));
+            g.drawString(name, x + 80, y + 118);
+        }
+    }
+
+    private int findColumnIndex(JTable table, String keyword) {
+        for (int c = 0; c < table.getColumnCount(); c++) {
+            if (table.getColumnName(c).toLowerCase().contains(keyword.toLowerCase())) {
+                return c;
+            }
+        }
+        return -1;
+    }
+
+    // ===== កាត់រូបភាពធំជាទំព័រៗ (A4) =====
+    private List<BufferedImage> sliceIntoPages(BufferedImage fullImg) {
+        List<BufferedImage> pages = new ArrayList<>();
+
+        // A4 ratio: 210 x 297 mm ≈ 1 : 1.414
+        // យើងប្រើ 1800 x 2546 px (A4 @ 217 DPI)
+        int pageW = fullImg.getWidth();
+        int pageH = (int) (pageW * 1.414);
+
+        // បើរូបភាពតូចជាង ១ ទំព័រ → គ្រាន់តែដាក់ក្នុងទំព័រតែមួយ (មាន padding)
+        if (fullImg.getHeight() <= pageH) {
+            BufferedImage page = new BufferedImage(pageW, pageH,
+                    BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = page.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, pageW, pageH);
+            g.drawImage(fullImg, 0, 0, null);
+            g.dispose();
+            pages.add(page);
+            return pages;
+        }
+
+        // បើវែងជាង → កាត់ជាច្រើនទំព័រ
+        int y = 0;
+        while (y < fullImg.getHeight()) {
+            BufferedImage page = new BufferedImage(pageW, pageH,
+                    BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = page.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, pageW, pageH);
+
+            int remainH = fullImg.getHeight() - y;
+            int drawH = Math.min(pageH, remainH);
+
+            g.drawImage(fullImg,
+                    0, 0, pageW, drawH,
+                    0, y, pageW, y + drawH,
+                    null);
+            g.dispose();
+            pages.add(page);
+            y += pageH;
+        }
+        return pages;
+    }
+
     // ===== គណនាម៉ោងចេញចូល =====
     private double[] calcAttendance(String inText, String outText,
                                     double hourlyRate, double baseSalary) {
@@ -1333,50 +1735,6 @@ public class Main extends JFrame {
         }
     }
 
-    private double getHourlyRate() {
-        try {
-            return num(salary) / (STANDARD_HOURS * 22);
-        } catch (Exception ignored) {}
-        return 0;
-    }
-
-    private double getBaseSalary() {
-        String t = (String) type.getSelectedItem();
-        try {
-            if (isSalaryWithBonusRole(t)) {
-                return num(salary) + num(bonus);
-            }
-            return num(salary);
-        } catch (Exception ignored) {}
-        return 0;
-    }
-
-    private void calculateAttendance() {
-        double[] r = calcAttendance(getSpinnerTime(checkInSpinner),
-                getSpinnerTime(checkOutSpinner),
-                getHourlyRate(), getBaseSalary());
-
-        workHoursLbl.setText(String.format(Locale.US, "%.2f ម៉ោង", r[0]));
-        lateLbl.setText(String.format(Locale.US, "%.0f នាទី", r[1]));
-        otLbl.setText(String.format(Locale.US, "%.2f ម៉ោង", r[2]));
-        underLbl.setText(String.format(Locale.US, "%.2f ម៉ោង", r[3]));
-        deductionLbl.setText(String.format(Locale.US, "$%,.2f", r[4]));
-
-        if (r[1] == 0 && r[3] == 0 && r[2] == 0) {
-            attStatusLbl.setText("✔ ទាន់ពេលវេលា ពេញម៉ោង");
-            attStatusLbl.setForeground(ONTIME_FG);
-        } else if (r[2] > 0) {
-            attStatusLbl.setText("★ មានម៉ោងលើស " + String.format(Locale.US, "%.2f", r[2]) + " ម៉ោង");
-            attStatusLbl.setForeground(PURPLE);
-        } else if (r[3] > 0) {
-            attStatusLbl.setText("✘ ខ្វះម៉ោង " + String.format(Locale.US, "%.2f", r[3]) + " ម៉ោង");
-            attStatusLbl.setForeground(DANGER);
-        } else {
-            attStatusLbl.setText("⚠ យឺត " + (int)r[1] + " នាទី");
-            attStatusLbl.setForeground(WARNING);
-        }
-    }
-
     // ===== CRUD (DB) =====
     private void showDetails(Employee e) {
         loading = true;
@@ -1390,12 +1748,10 @@ public class Main extends JFrame {
         bonus.setText(fmt(e.getBonus()));
 
         updateFieldStates();
-        calculateAttendance();
         loading = false;
         status.setText(" កំពុងកែប្រែបុគ្គលិក ID: " + editingId + " - " + e.getName() + " ");
     }
 
-    // ✅ លុប Admin ចេញ
     private Employee buildEmployee(int idVal) {
         String t = (String) type.getSelectedItem();
         String n = name.getText().trim();
@@ -1509,15 +1865,6 @@ public class Main extends JFrame {
 
     private void clearFieldsOnly() {
         id.setText(""); name.setText(""); salary.setText(""); bonus.setText("");
-        setSpinnerTime(checkInSpinner, "08:00");
-        setSpinnerTime(checkOutSpinner, "17:00");
-        workHoursLbl.setText("0.00 ម៉ោង");
-        lateLbl.setText("0 នាទី");
-        otLbl.setText("0.00 ម៉ោង");
-        underLbl.setText("0.00 ម៉ោង");
-        deductionLbl.setText("$0.00");
-        attStatusLbl.setText("— មិនទាន់បំពេញម៉ោង —");
-        attStatusLbl.setForeground(MUTED);
         type.setSelectedIndex(0);
         updateFieldStates();
     }
@@ -1535,32 +1882,17 @@ public class Main extends JFrame {
         double totalDeduct = 0;
 
         for (Employee e : list) {
-            Attendance a = null;
-            try {
-                a = attendanceDAO.findByDate(e.getId(), LocalDate.now());
-            } catch (SQLException ignored) {}
-
-            String inStr  = (a != null && a.getCheckIn() != null && !a.getCheckIn().isEmpty())
-                            ? a.getCheckIn() : "-";
-            String outStr = (a != null && a.getCheckOut() != null && !a.getCheckOut().isEmpty())
-                            ? a.getCheckOut() : "-";
-
             double baseSalary = e.calculatePay();
-            double[] r = calcAttendance(
-                    (a != null ? a.getCheckIn() : ""),
-                    (a != null ? a.getCheckOut() : ""),
-                    e.getHourlyRate(), baseSalary);
-
-            totalDeduct += r[4];
+            double bonusVal = e.getBonus();
+            double netPay = baseSalary;
 
             model.addRow(new Object[]{
                     e.getId(),
                     e.getName(),
                     e.getType(),
-                    String.format(Locale.US, "$%,.2f", baseSalary),
-                    inStr,
-                    outStr,
-                    String.format(Locale.US, "$%,.2f", r[5])
+                    String.format(Locale.US, "$%,.2f", baseSalary - bonusVal),
+                    String.format(Locale.US, "$%,.2f", bonusVal),
+                    String.format(Locale.US, "$%,.2f", netPay)
             });
         }
 
